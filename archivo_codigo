@@ -1,1 +1,52 @@
-Inicio del código.
+/*
+ * Sensor de temperatura interno.
+ * Leer el sensor interno del RP2040 y mostrar una estimación en grados Celsius.
+ */
+
+#include <stdint.h>                 /* int64_t */
+#include <zephyr/device.h>          /* DEVICE_DT_GET(), device_is_ready() */
+#include <zephyr/drivers/sensor.h>  /* sensor_value, sensor_sample_fetch(), sensor_channel_get(),
+                                     sensor_value_to_micro(), SENSOR_CHAN_DIE_TEMP */
+#include <zephyr/kernel.h>          /* k_msleep */
+#include <zephyr/sys/printk.h>      /* printk() */
+
+int main(void)
+{
+    /* Obtiene el dispositivo habilitado en el Devicetree de la Pico */
+    const struct device *sensor = DEVICE_DT_GET(DT_NODELABEL(die_temp));
+    struct sensor_value temperature;
+    int64_t microdegrees;
+    int64_t magnitude;
+    int ret;
+
+    /* Comprueba que el controlador se ha inicializado */
+    if (!device_is_ready(sensor)) {
+        printk("Sensor not ready\n");
+        return 1;
+    }
+
+    while (1) {
+        /* Obtiene una muestra antes de recuperar su valor */
+        ret = sensor_sample_fetch(sensor);
+        /* Recupera el canal solo si se pudo adquirir la muestra */
+        if (ret == 0) {
+            ret = sensor_channel_get(sensor, SENSOR_CHAN_DIE_TEMP,
+                                     &temperature);
+        }
+        if (ret < 0) {
+            printk("Sensor error: %d\n", ret);
+        } else {
+            /* Separa el signo para admitir valores próximos a cero */
+            microdegrees = sensor_value_to_micro(&temperature);
+            magnitude = microdegrees < 0 ? -microdegrees : microdegrees;
+            /* Muestra centésimas por truncamiento, no por redondeo */
+            printk("Chip temperature: %s%d.%02d C\n",
+                   microdegrees < 0 ? "-" : "",
+                   (int)(magnitude / 1000000),
+                   (int)((magnitude % 1000000) / 10000));
+        }
+        /* La espera ocurre después de leer y de imprimir */
+        k_msleep(2000);
+    }
+    return 0;
+}
